@@ -1,0 +1,312 @@
+openapi: 3.0.3
+info:
+  title: Coworking Workspace Booking API
+  version: 1.0.0
+  description: API for searching available coworking workspaces, creating bookings, and viewing active user bookings.
+servers:
+  - url: https://api.coworking.example.com
+    description: Production server
+paths:
+  /workspaces/available:
+    get:
+      summary: Get available workspaces
+      description: Returns a list of workspaces available for the specified date, time interval, and workspace type.
+      operationId: getAvailableWorkspaces
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Booking date in YYYY-MM-DD format.
+          schema:
+            type: string
+            format: date
+            example: '2026-03-15'
+        - name: begin_time
+          in: query
+          required: true
+          description: Start time in HH:MM format.
+          schema:
+            type: string
+            pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+            example: '09:00'
+        - name: end_time
+          in: query
+          required: true
+          description: End time in HH:MM format.
+          schema:
+            type: string
+            pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+            example: '13:00'
+        - name: workspace_type
+          in: query
+          required: true
+          description: Type of workspace.
+          schema:
+            type: string
+            enum:
+              - desk
+              - cabin
+              - silent_zone
+              - meeting_spot
+            example: desk
+      responses:
+        '200':
+          description: List of available workspaces.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Workspace'
+              examples:
+                success:
+                  value:
+                    items:
+                      - workspace_id: ws-101
+                        name: Desk A-12
+                        workspace_type: desk
+                        location: Open Space, Floor 2
+                        capacity: 1
+                      - workspace_id: ws-305
+                        name: Silent Zone S-5
+                        workspace_type: silent_zone
+                        location: Quiet Area, Floor 3
+                        capacity: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /bookings:
+    post:
+      summary: Create booking
+      description: Creates a booking for a workspace for the specified user, date, and time interval.
+      operationId: createBooking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            examples:
+              request:
+                value:
+                  workspace_id: ws-101
+                  user_id: user-777
+                  date: '2026-03-15'
+                  begin_time: '09:00'
+                  end_time: '13:00'
+      responses:
+        '201':
+          description: Booking successfully created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                success:
+                  value:
+                    booking_id: bk-9001
+                    workspace_id: ws-101
+                    user_id: user-777
+                    date: '2026-03-15'
+                    begin_time: '09:00'
+                    end_time: '13:00'
+                    status: active
+                    created_at: '2026-03-09T11:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Workspace is not available for the selected interval.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                conflict:
+                  value:
+                    error: booking_conflict
+                    message: The selected workspace is already booked for the specified time interval.
+  /users/{user_id}/bookings/active:
+    get:
+      summary: Get active bookings of user
+      description: Returns a list of active bookings for the specified user.
+      operationId: getUserActiveBookings
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: User identifier.
+          schema:
+            type: string
+            example: user-777
+      responses:
+        '200':
+          description: List of active user bookings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user_id
+                  - items
+                properties:
+                  user_id:
+                    type: string
+                    example: user-777
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Booking'
+              examples:
+                success:
+                  value:
+                    user_id: user-777
+                    items:
+                      - booking_id: bk-9001
+                        workspace_id: ws-101
+                        user_id: user-777
+                        date: '2026-03-15'
+                        begin_time: '09:00'
+                        end_time: '13:00'
+                        status: active
+                        created_at: '2026-03-09T11:30:00Z'
+                      - booking_id: bk-9005
+                        workspace_id: ws-305
+                        user_id: user-777
+                        date: '2026-03-16'
+                        begin_time: '14:00'
+                        end_time: '16:00'
+                        status: active
+                        created_at: '2026-03-09T12:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  schemas:
+    Workspace:
+      type: object
+      required:
+        - workspace_id
+        - name
+        - workspace_type
+        - location
+        - capacity
+      properties:
+        workspace_id:
+          type: string
+          example: ws-101
+        name:
+          type: string
+          example: Desk A-12
+        workspace_type:
+          type: string
+          enum:
+            - desk
+            - cabin
+            - silent_zone
+            - meeting_spot
+          example: desk
+        location:
+          type: string
+          example: Open Space, Floor 2
+        capacity:
+          type: integer
+          minimum: 1
+          example: 1
+    CreateBookingRequest:
+      type: object
+      required:
+        - workspace_id
+        - user_id
+        - date
+        - begin_time
+        - end_time
+      properties:
+        workspace_id:
+          type: string
+          example: ws-101
+        user_id:
+          type: string
+          example: user-777
+        date:
+          type: string
+          format: date
+          example: '2026-03-15'
+        begin_time:
+          type: string
+          pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+          example: '09:00'
+        end_time:
+          type: string
+          pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+          example: '13:00'
+    Booking:
+      type: object
+      required:
+        - booking_id
+        - workspace_id
+        - user_id
+        - date
+        - begin_time
+        - end_time
+        - status
+        - created_at
+      properties:
+        booking_id:
+          type: string
+          example: bk-9001
+        workspace_id:
+          type: string
+          example: ws-101
+        user_id:
+          type: string
+          example: user-777
+        date:
+          type: string
+          format: date
+          example: '2026-03-15'
+        begin_time:
+          type: string
+          pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+          example: '09:00'
+        end_time:
+          type: string
+          pattern: '^([01]\\d|2[0-3]):[0-5]\\d$'
+          example: '13:00'
+        status:
+          type: string
+          enum:
+            - active
+            - cancelled
+            - completed
+          example: active
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-03-09T11:30:00Z'
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          example: invalid_request
+        message:
+          type: string
+          example: One or more request parameters are invalid.
+  responses:
+    BadRequest:
+      description: Invalid request parameters.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalid:
+              value:
+                error: invalid_request
+                message: Request validation failed.
